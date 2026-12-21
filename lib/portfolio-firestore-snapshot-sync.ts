@@ -42,6 +42,7 @@ import { recordPortfolioCloudSyncSuccess, removeDeletedSnapshotDateFromCloud } f
 import { markPortfolioCloudSyncNow } from "./portfolio-cloud-sync-time";
 import { getSnapshots } from "./portfolio-store";
 import { mergePortfolioSnapshotMetadata } from "./portfolio-snapshot-metadata";
+import { refreshPortfolioFirestoreHistory } from "./portfolio-firestore-history";
 
 const ENDPOINT = "/api/portfolio/latest-snapshot";
 
@@ -413,6 +414,8 @@ export async function applyLatestFirestoreSnapshot(): Promise<PortfolioRefreshOu
       }
       // New snapshot: publish it as the single source -> immediate update.
       setFirestoreSnapshot(result.snapshot, result.snapshotDate);
+      // 최신화로 새 날짜 문서가 생겼으니 히스토리용 전체 목록도 다시 읽는다(실패해도 기존 목록 유지).
+      void refreshPortfolioFirestoreHistory();
       return "updated";
     }
 

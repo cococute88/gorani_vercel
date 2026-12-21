@@ -226,3 +226,32 @@ export async function getPortfolioSnapshot(
     throw classified;
   }
 }
+
+/**
+ * Return EVERY portfolio snapshot document (oldest first). Used by the
+ * Portfolio manager's "등록된 스냅샷 히스토리" so that each 최신화 run
+ * (one `portfolio_snapshots/{YYYY-MM-DD}` document per date, written by
+ * bs-report-auto) stays visible instead of only the newest one.
+ *
+ * Documents whose ID is not a YYYY-MM-DD date are skipped. READ ONLY.
+ */
+export async function listPortfolioSnapshots(): Promise<PortfolioSnapshotRecord[]> {
+  const db = getAdminFirestore();
+  try {
+    await verifyAdminCredential();
+    const result = await snapshotsCollection(db)
+      .orderBy(FieldPath.documentId(), "asc")
+      .get();
+    devLog("portfolio", "Listed snapshots", {
+      collection: PORTFOLIO_SNAPSHOTS_COLLECTION,
+      size: result.size,
+    });
+    return result.docs
+      .filter((doc) => isValidSnapshotDate(doc.id))
+      .map((doc) => toRecord(doc.id, doc.data() as PortfolioSnapshotDocument));
+  } catch (error) {
+    const classified = classifyAdminError(error, "firestore-query-failed");
+    devLog("portfolio", "listPortfolioSnapshots failed", { code: classified.code });
+    throw classified;
+  }
+}

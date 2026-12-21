@@ -8,6 +8,7 @@
 export {
   getLatestPortfolioSnapshot,
   getPortfolioSnapshot,
+  listPortfolioSnapshots,
 } from "./portfolio";
 
 export {
