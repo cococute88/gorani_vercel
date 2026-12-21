@@ -65,6 +65,11 @@ function sanitizeSnapshots(snapshots: PortfolioSnapshot[]): PortfolioSnapshot[] 
   return snapshots.map(sanitizeSnapshot);
 }
 
+/** 합계 행(집계용 보유종목) 정리. 외부 소스(최신화 기록 등)를 목록에 합칠 때 같은 기준을 쓰기 위해 공개한다. */
+export function sanitizePortfolioSnapshots(snapshots: PortfolioSnapshot[]): PortfolioSnapshot[] {
+  return sanitizeSnapshots(snapshots);
+}
+
 function read(): PortfolioSnapshot[] {
   if (typeof window === "undefined") return EMPTY;
   if (cache) return cache;

@@ -9,8 +9,10 @@ import {
   saveSnapshot,
   deleteSnapshotByIdOrDate,
   hasSnapshotDate,
-  mergePortfolioSnapshots,
+  sanitizePortfolioSnapshots,
 } from "@/lib/portfolio-store";
+import { usePortfolioFirestoreHistory } from "@/lib/portfolio-firestore-history";
+import { keepLatestPerSnapshotDate } from "@/lib/portfolio-snapshot-dedupe";
 import { usePortfolioView } from "@/lib/use-portfolio-view";
 import {
   usePortfolioFirestoreSnapshot,
@@ -144,6 +146,8 @@ export default function PortfolioPage() {
   // 활성 Firestore 스냅샷 객체(없으면 null → 로컬로 폴백).
   // 투자현황 화면이 보는 것과 동일한 소스다(usePortfolioView 도 이 값을 읽는다).
   const firestoreSnapshot = usePortfolioFirestoreSnapshotData();
+  // 최신화로 쌓인 스냅샷 전체(portfolio_snapshots/{YYYY-MM-DD}). 히스토리에 모든 날짜를 보여주기 위해 읽는다.
+  const firestoreHistory = usePortfolioFirestoreHistory();
 
   // Auth hydration보다 latest-snapshot fetch가 먼저 성공하면 metadata write가
   // user 없음으로 skip될 수 있다. 활성 Firestore snapshot + 로그인 user가 둘 다
@@ -208,10 +212,24 @@ export default function PortfolioPage() {
   // Firestore 스냅샷을 단일 소스로 따른다(PR #158). 단, 역산 성과 분석은 데이터
   // 소스에 관계없이 보유종목 티커를 동일하게 정규화하므로(SnapshotBacktestSection
   // 의 resolveBacktestTicker) Firestore/로컬 어느 스냅샷이든 동일 기준으로 계산된다.
+  //
+  // 소스 통합(히스토리 전체 날짜 표시):
+  //   직접 등록분(localStorage/users/{uid}/portfolioSnapshots) + 최신화 기록 전체
+  //   (portfolio_snapshots) + 현재 활성 최신 스냅샷을 합치고, 같은 날짜가 여러 건이면
+  //   createdAt(파이프라인은 generated_at)이 가장 늦은 1건만 남긴다. 시각이 같으면 뒤 소스
+  //   (활성 최신 스냅샷 > 최신화 기록 > 직접 등록분) 우선. 표시용 정리이며 문서는 지우지 않는다.
+  const allSourceSnapshots = useMemo<PortfolioSnapshot[]>(
+    () =>
+      keepLatestPerSnapshotDate([
+        ...snapshots,
+        ...sanitizePortfolioSnapshots(firestoreHistory),
+        ...(firestoreSnapshot ? sanitizePortfolioSnapshots([firestoreSnapshot]) : []),
+      ]),
+    [snapshots, firestoreHistory, firestoreSnapshot],
+  );
+
   const mergedSnapshots = useMemo<PortfolioSnapshot[]>(() => {
-    const merged = firestoreSnapshot
-      ? mergePortfolioSnapshots(snapshots, [firestoreSnapshot])
-      : snapshots;
+    const merged = allSourceSnapshots;
     // 삭제 묘비/숨김 적용: 사용자가 지우거나 숨긴 날짜는 어떤 소스에서 다시 올라와도 목록에서 제외한다.
     // (계약 어댑터의 replaceSnapshots 재동기화 등 읽기 전용 소스에서의 재유입까지 방어)
     const excludedDates = deletedSnapshotDates.size === 0 && hiddenSnapshotDates.size === 0
@@ -222,7 +240,7 @@ export default function PortfolioPage() {
         ? merged
         : merged.filter((snapshot) => !excludedDates.has(snapshot.snapshotDate));
     return [...withoutDeleted].sort((a, b) => (a.snapshotDate < b.snapshotDate ? 1 : -1));
-  }, [firestoreSnapshot, snapshots, deletedSnapshotDates, hiddenSnapshotDates]);
+  }, [allSourceSnapshots, deletedSnapshotDates, hiddenSnapshotDates]);
 
   // 숨긴 스냅샷 조회용 행 목록. "숨긴 날짜 보기" 모달에서 사용한다.
   // - 데이터 소스: 삭제 묘비만 적용한 통합 목록(deleted 제외, 숨김은 유지)에서 숨김 날짜만 추린다.
@@ -234,9 +252,7 @@ export default function PortfolioPage() {
   //   실패 상황을 방지한다(금액은 null → "-" 표시, 복구는 정상 동작).
   const hiddenSnapshotRows = useMemo<HiddenSnapshotRow[]>(() => {
     if (hiddenSnapshotDates.size === 0) return [];
-    const merged = firestoreSnapshot
-      ? mergePortfolioSnapshots(snapshots, [firestoreSnapshot])
-      : snapshots;
+    const merged = allSourceSnapshots;
     const withoutDeleted =
       deletedSnapshotDates.size === 0
         ? merged
@@ -263,7 +279,7 @@ export default function PortfolioPage() {
               returnPct: null,
             };
       });
-  }, [firestoreSnapshot, snapshots, deletedSnapshotDates, hiddenSnapshotDates]);
+  }, [allSourceSnapshots, deletedSnapshotDates, hiddenSnapshotDates]);
 
   const [files, setFiles] = useState<File[]>([]);
   const [parsing, setParsing] = useState(false);
