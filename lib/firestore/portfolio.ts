@@ -255,3 +255,35 @@ export async function listPortfolioSnapshots(): Promise<PortfolioSnapshotRecord[
     throw classified;
   }
 }
+
+/**
+ * Permanently delete `portfolio_snapshots/{snapshotDate}`. The ONLY write in this
+ * layer, used by the Portfolio manager's 휴지통 after the route has verified the
+ * owner. Returns whether the document existed. Throws a typed FirestoreReadError
+ * for an invalid date or configuration / permission failures.
+ */
+export async function deletePortfolioSnapshotDocument(
+  snapshotDate: string,
+): Promise<{ existed: boolean }> {
+  if (typeof snapshotDate !== "string" || !isValidSnapshotDate(snapshotDate)) {
+    throw new FirestoreReadError(
+      "document-not-found",
+      `Invalid snapshot date "${String(snapshotDate)}". Expected YYYY-MM-DD.`,
+    );
+  }
+  const db = getAdminFirestore();
+  try {
+    await verifyAdminCredential();
+    const ref = snapshotsCollection(db).doc(snapshotDate);
+    const existing = await ref.get();
+    if (!existing.exists) return { existed: false };
+    await ref.delete();
+    // eslint-disable-next-line no-console
+    console.error("[firestore:portfolio] snapshot document deleted", { id: snapshotDate });
+    return { existed: true };
+  } catch (error) {
+    const classified = classifyAdminError(error, "firestore-query-failed");
+    devLog("portfolio", "deletePortfolioSnapshotDocument failed", { code: classified.code });
+    throw classified;
+  }
+}

@@ -9,10 +9,12 @@ export {
   getLatestPortfolioSnapshot,
   getPortfolioSnapshot,
   listPortfolioSnapshots,
+  deletePortfolioSnapshotDocument,
 } from "./portfolio";
 
 export {
   getAdminFirestore,
+  getAdminAuth,
   verifyAdminCredential,
   isAdminFirestoreConfigured,
   getAdminAccountDiagnostics,

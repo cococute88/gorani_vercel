@@ -11,7 +11,7 @@ import {
   hasSnapshotDate,
   sanitizePortfolioSnapshots,
 } from "@/lib/portfolio-store";
-import { usePortfolioFirestoreHistory } from "@/lib/portfolio-firestore-history";
+import { usePortfolioFirestoreHistory, deleteFirestorePortfolioSnapshot } from "@/lib/portfolio-firestore-history";
 import { keepLatestPerSnapshotDate } from "@/lib/portfolio-snapshot-dedupe";
 import { usePortfolioView } from "@/lib/use-portfolio-view";
 import {
@@ -131,6 +131,23 @@ function resultToSnapshot(r: ParseResult, holdings: Holding[]): PortfolioSnapsho
       liveViewVersion: "stage2-live-v1",
     },
   };
+}
+
+function describeSnapshotDeleteFailure(snapshotDate: string, code: string): string {
+  const prefix = `${snapshotDate} 스냅샷을 지우지 못했어요. 아무것도 바뀌지 않았어요.`;
+  switch (code) {
+    case "not-signed-in":
+    case "missing-token":
+    case "invalid-token":
+    case "token-failed":
+      return `${prefix} 로그인한 상태에서 다시 눌러 주세요.`;
+    case "owner-not-configured":
+      return `${prefix} 서버에 삭제 권한(PORTFOLIO_OWNER_UIDS)이 아직 설정되지 않았어요.`;
+    case "not-owner":
+      return `${prefix} 이 계정에는 삭제 권한이 없어요.`;
+    default:
+      return `${prefix} (오류: ${code})`;
+  }
 }
 
 export default function PortfolioPage() {
@@ -302,7 +319,7 @@ export default function PortfolioPage() {
   const [hiddenModalOpen, setHiddenModalOpen] = useState(false);
   // 숨기기/복구 후 잠깐 떠 있는 안내 토스트. message 와 함께 안내 텍스트를 보여준다.
   // (앱에 별도 토스트 라이브러리가 없어 가벼운 인라인 토스트를 둔다.)
-  const [snapshotToast, setSnapshotToast] = useState<{ tone: "info" | "success"; text: string } | null>(null);
+  const [snapshotToast, setSnapshotToast] = useState<{ tone: "info" | "success" | "error"; text: string } | null>(null);
 
   // 숨기기/복구 안내 토스트 자동 닫힘(약 6초). 새 토스트가 뜨면 타이머를 갱신한다.
   useEffect(() => {
@@ -422,6 +439,17 @@ export default function PortfolioPage() {
     const localTwins = snapshots.filter(
       (snapshot) => snapshot.id === id || (snapshotDate != null && snapshot.snapshotDate === snapshotDate),
     );
+
+    // 1-1) 휴지통 = 영구 삭제(확인 창은 SnapshotHistory 에서 받는다). 최신화 기록
+    //      portfolio_snapshots/{날짜} 를 서버에서 실제로 지운다. 서버 삭제가 실패하면
+    //      화면·로컬·묘비 어느 것도 바꾸지 않고 이유만 알린다(Fail-Closed).
+    if (snapshotDate != null) {
+      const removed = await deleteFirestorePortfolioSnapshot(snapshotDate);
+      if (!removed.ok) {
+        setSnapshotToast({ tone: "error", text: describeSnapshotDeleteFailure(snapshotDate, removed.code) });
+        return;
+      }
+    }
 
     // 2) 삭제 대상이 현재 미리보기 중이면 미리보기를 닫는다(id 또는 날짜 기준).
     const previewedDate = previewSnapshotId

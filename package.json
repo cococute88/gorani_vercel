@@ -57,6 +57,7 @@
     "check:portfolio-past-snapshot-total-unification": "node scripts/check-portfolio-past-snapshot-total-unification.mjs",
     "check:portfolio-preview-date-selection": "node scripts/check-portfolio-preview-date-selection.mjs",
     "check:portfolio-history-all-dates": "npx --yes tsx scripts/check-portfolio-history-all-dates.mts",
+    "check:portfolio-snapshot-delete-owner": "npx --yes tsx scripts/check-portfolio-snapshot-delete-owner.mts",
     "check:performance-donut-ranking": "node scripts/check-performance-donut-ranking.mjs",
     "check:asset-class-donut-labels": "node scripts/check-asset-class-donut-labels.mjs",
     "check:market-data-real": "node scripts/check-market-data-real.mjs",

@@ -25,6 +25,7 @@ import {
   type ServiceAccount,
 } from "firebase-admin/app";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getAuth, type Auth } from "firebase-admin/auth";
 
 import { FirestoreReadError, classifyAdminError, describeError, devLog } from "./errors";
 
@@ -187,6 +188,17 @@ export function getAdminFirestore(): Firestore {
     );
   }
   return firestoreSingleton;
+}
+
+/**
+ * Server-only accessor for Firebase Admin Auth on the same app as Firestore.
+ * Used to verify the signed-in user's ID token before a server-side write.
+ */
+export function getAdminAuth(): Auth {
+  const app = getApps().some((a) => a.name === ADMIN_APP_NAME)
+    ? getApp(ADMIN_APP_NAME)
+    : getAdminApp();
+  return getAuth(app);
 }
 
 /**

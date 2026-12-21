@@ -148,7 +148,9 @@ export default function SnapshotHistory({ snapshots, onDelete, onHide, onSelect,
                         onClick={(event) => {
                           event.stopPropagation();
                           const ok = window.confirm(
-                            "이 스냅샷을 영구 삭제하시겠습니까?\n삭제 후에는 복구할 수 없습니다.",
+                            `${s.snapshotDate} 스냅샷을 영구 삭제할까요?\n\n` +
+                              "Firestore에 저장된 이 날짜의 최신화 기록과 직접 등록한 기록이 모두 지워지고, 되돌릴 수 없어요.\n" +
+                              "잠시 안 보이게만 하려면 숨기기를 써 주세요.",
                           );
                           if (!ok) return;
                           onDelete(s.id);

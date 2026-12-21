@@ -15,6 +15,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { PortfolioSnapshot } from "./portfolio-types";
 import { getSnapshots } from "./portfolio-store";
 import { mergePortfolioSnapshotMetadata } from "./portfolio-snapshot-metadata";
+import { firebaseAuth } from "./firebase/client";
 
 const ENDPOINT = "/api/portfolio/snapshots";
 const EMPTY: PortfolioSnapshot[] = [];
@@ -88,3 +89,44 @@ export function usePortfolioFirestoreHistory(): PortfolioSnapshot[] {
     () => EMPTY,
   );
 }
+
+export type FirestoreSnapshotDeleteResult =
+  | { ok: true; existed: boolean }
+  | { ok: false; code: string };
+
+/**
+ * 휴지통: 최신화 기록 portfolio_snapshots/{날짜} 를 서버에서 영구 삭제한다.
+ * 로그인한 사용자의 ID 토큰을 붙여 보내고, 서버가 소유자 uid 를 확인한 뒤 지운다.
+ * 성공하면 히스토리 store 에서도 그 날짜를 바로 뺀다. 실패하면 아무것도 바꾸지 않는다.
+ */
+export async function deleteFirestorePortfolioSnapshot(snapshotDate: string): Promise<FirestoreSnapshotDeleteResult> {
+  const currentUser = firebaseAuth?.currentUser ?? null;
+  if (!currentUser) return { ok: false, code: "not-signed-in" };
+  let token: string;
+  try {
+    token = await currentUser.getIdToken();
+  } catch {
+    return { ok: false, code: "token-failed" };
+  }
+  try {
+    const res = await fetch(`/api/portfolio/snapshots/${encodeURIComponent(snapshotDate)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    const body = (await res.json().catch(() => null)) as
+      | { ok: true; existed: boolean }
+      | { ok: false; code?: string }
+      | null;
+    if (!body || body.ok !== true) {
+      return { ok: false, code: (body && "code" in body && body.code) || `http-${res.status}` };
+    }
+    const before = historySnapshots;
+    historySnapshots = before.filter((snapshot) => snapshot.snapshotDate !== snapshotDate);
+    if (historySnapshots.length !== before.length) emit();
+    return { ok: true, existed: body.existed };
+  } catch {
+    return { ok: false, code: "network-error" };
+  }
+}
+
